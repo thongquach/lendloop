@@ -6,7 +6,7 @@ import { useState, type FormEvent } from "react";
 import { api } from "@/convex/_generated/api";
 import { MAX_LOAN_DAYS } from "@/convex/lib/dates";
 import { addDays, CATEGORIES, CONDITIONS, formatPeriod, localDay, type Category } from "./format";
-import { useAction, useNow } from "./hooks";
+import { useAction, useDisclosure, useNow } from "./hooks";
 import {
   Badge,
   Button,
@@ -61,7 +61,8 @@ export function Browse() {
 }
 
 function ToolCard({ tool, today }: { tool: Tool; today: string }) {
-  const [view, setView] = useState<"idle" | "form" | "sent">("idle");
+  const form = useDisclosure();
+  const [isSent, setIsSent] = useState(false);
 
   return (
     <Card>
@@ -92,21 +93,32 @@ function ToolCard({ tool, today }: { tool: Tool; today: string }) {
         </div>
       )}
       {!tool.isMine &&
-        (view === "form" ? (
+        (form.isOpen ? (
           <RequestForm
             toolId={tool._id}
             today={today}
-            onCancel={() => setView("idle")}
-            onSent={() => setView("sent")}
+            onCancel={form.close}
+            onSent={() => {
+              setIsSent(true);
+              form.close();
+            }}
           />
         ) : (
           <>
-            {view === "sent" && (
+            {isSent && (
               <p role="status" className="text-sm text-emerald-700 dark:text-emerald-400">
                 Request sent. Follow it under My requests.
               </p>
             )}
-            <Button onClick={() => setView("form")}>Request to borrow</Button>
+            <Button
+              onClick={() => {
+                setIsSent(false);
+                form.open();
+              }}
+              {...form.openerProps}
+            >
+              Request to borrow
+            </Button>
           </>
         ))}
     </Card>

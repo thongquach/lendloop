@@ -28,16 +28,16 @@ flowchart LR
   E -->|email operator| M
 ```
 
-| Path | What it holds |
-| --- | --- |
-| `app/`, `components/` | Pages and UI |
-| `convex/tools.ts`, `loans.ts`, `users.ts` | The rules: who may do what |
-| `convex/notifications.ts` | Outgoing messages, retries, reminder claims, results |
-| `convex/http.ts` | The three signed endpoints n8n calls |
-| `convex/lib/signing.ts` | HMAC signing and verification |
-| `n8n/workflows/` | The three exported workflows |
-| `scripts/n8n-setup.mjs` | Creates the n8n credentials and imports the workflows |
-| `tests/` | Access rules and integration tests, run against the real Convex functions |
+| Path                                      | What it holds                                                             |
+| ----------------------------------------- | ------------------------------------------------------------------------- |
+| `app/`, `components/`                     | Pages and UI                                                              |
+| `convex/tools.ts`, `loans.ts`, `users.ts` | The rules: who may do what                                                |
+| `convex/notifications.ts`                 | Outgoing messages, retries, reminder claims, results                      |
+| `convex/http.ts`                          | The three signed endpoints n8n calls                                      |
+| `convex/lib/signing.ts`                   | HMAC signing and verification                                             |
+| `n8n/workflows/`                          | The three exported workflows                                              |
+| `scripts/n8n-setup.mjs`                   | Creates the n8n credentials and imports the workflows                     |
+| `tests/`                                  | Access rules and integration tests, run against the real Convex functions |
 
 ### Workflows
 
@@ -66,7 +66,11 @@ cp n8n/.env.example n8n/.env
 [Convex integration](https://dashboard.clerk.com/apps/setup/convex) and copy the Frontend API URL.
 
 **3. Convex.** Generate the two shared secrets with `openssl rand -hex 32` and put them in `n8n/.env`,
-together with a third value for `N8N_ENCRYPTION_KEY`. Then give Convex its settings:
+together with a third value for `N8N_ENCRYPTION_KEY`. Then give Convex its settings.
+
+Choose "Start without an account" when asked. If you are already logged in to Convex, first run
+`export CONVEX_AGENT_MODE=anonymous` in this terminal and in the one that runs `pnpm backend`.
+Otherwise you get a cloud deployment, which cannot reach n8n on your machine.
 
 ```bash
 npx convex init
@@ -105,15 +109,15 @@ Run the second command again: nothing more is sent that day.
 
 ### Settings
 
-| Variable | Where | Purpose |
-| --- | --- | --- |
-| `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY` | `.env.local` | Clerk |
-| `NEXT_PUBLIC_CONVEX_URL` | `.env.local` | Written by `convex init` |
-| `CLERK_JWT_ISSUER_DOMAIN` | Convex | Whose sign-in tokens Convex trusts |
-| `N8N_WEBHOOK_URL` | Convex | Where status changes are sent |
-| `CONVEX_TO_N8N_SECRET` | Convex and `n8n/.env` | Signs calls from Convex to n8n |
-| `N8N_TO_CONVEX_SECRET` | Convex and `n8n/.env` | Signs calls from n8n to Convex |
-| `N8N_ENCRYPTION_KEY` | `n8n/.env` | Encrypts n8n's stored credentials |
+| Variable                                                | Where                 | Purpose                            |
+| ------------------------------------------------------- | --------------------- | ---------------------------------- |
+| `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY` | `.env.local`          | Clerk                              |
+| `NEXT_PUBLIC_CONVEX_URL`                                | `.env.local`          | Written by `convex init`           |
+| `CLERK_JWT_ISSUER_DOMAIN`                               | Convex                | Whose sign-in tokens Convex trusts |
+| `N8N_WEBHOOK_URL`                                       | Convex                | Where status changes are sent      |
+| `CONVEX_TO_N8N_SECRET`                                  | Convex and `n8n/.env` | Signs calls from Convex to n8n     |
+| `N8N_TO_CONVEX_SECRET`                                  | Convex and `n8n/.env` | Signs calls from n8n to Convex     |
+| `N8N_ENCRYPTION_KEY`                                    | `n8n/.env`            | Encrypts n8n's stored credentials  |
 
 Optional n8n settings (SMTP, sender, operator, timezone) are listed in `n8n/.env.example`.
 
@@ -123,8 +127,8 @@ Optional n8n settings (SMTP, sender, operator, timezone) are listed in `n8n/.env
   `CLERK_JWT_ISSUER_DOMAIN` is wrong.
 - **A notice stays "queued" or fails.** Check that n8n is running and that both secrets match.
   Admins see the reason under Automation health.
-- **n8n cannot reach Convex on Linux.** A local Convex listens on the loopback address, which
-  containers may not reach there. Use a Convex cloud deployment and set `CONVEX_SITE_URL_FOR_N8N` to
+- **n8n cannot reach Convex on Linux.** A host firewall may be blocking containers from port 3211:
+  allow it. Otherwise, use a Convex cloud deployment and set `CONVEX_SITE_URL_FOR_N8N` to
   its `https://<name>.convex.site` URL. Convex then also needs a public URL for the n8n webhook.
 
 ### Checks
@@ -152,7 +156,7 @@ pnpm lint
 ### Data minimization
 
 - The public query returns names and categories: no ids, owners or descriptions.
-- Members see each other's first name only, never an email address.
+- Members see each other's first name only, never an email address. Admins see both.
 - n8n receives the recipient's first name and email, the tool and the dates. It is not told who the
   other person is.
 - n8n does not store successful runs. Failed runs are deleted after a week.
@@ -171,13 +175,13 @@ pnpm lint
 
 ### Known limits
 
-- Email is delivered *at least* once. If an email goes out but its result cannot be reported, running
+- Email is delivered _at least_ once. If an email goes out but its result cannot be reported, running
   the workflow again more than 15 minutes later on the same day sends it again.
 - One run sends at most 100 reminders, oldest first. A full batch fails the run on purpose, so the
   operator knows to run it again.
 - Loan days are calendar days compared in UTC, so a loan can count as overdue a few hours early or
   late depending on where you live.
-- Lists show the newest 200 items. There is no pagination.
+- Lists show the newest 200 items, and the public page the newest 60. There is no pagination.
 
 ## What I would change for production
 

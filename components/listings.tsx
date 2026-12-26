@@ -6,7 +6,7 @@ import { useState, type FormEvent } from "react";
 import { api } from "@/convex/_generated/api";
 import { ConfirmButton } from "./confirm-button";
 import { CATEGORIES, CONDITIONS, type Category, type Condition } from "./format";
-import { useAction } from "./hooks";
+import { useAction, useDisclosure } from "./hooks";
 import { Badge, Button, Card, CardList, Empty, ErrorText, Field, inputClass, Loading } from "./ui";
 
 type Listing = FunctionReturnType<typeof api.tools.listMine>[number];
@@ -17,22 +17,19 @@ const BLANK: ToolFields = { name: "", category: "hand-tools", condition: "good",
 export function MyListings() {
   const listings = useQuery(api.tools.listMine);
   const create = useMutation(api.tools.create);
-  const [isAdding, setIsAdding] = useState(false);
+  const adding = useDisclosure();
 
   if (!listings) return <Loading />;
   return (
     <div className="space-y-4">
-      {isAdding ? (
+      {adding.isOpen ? (
         <div className="rounded-xl border border-zinc-200 p-4 dark:border-zinc-800">
-          <ToolForm
-            initial={BLANK}
-            submitLabel="Add tool"
-            onSave={create}
-            onClose={() => setIsAdding(false)}
-          />
+          <ToolForm initial={BLANK} submitLabel="Add tool" onSave={create} onClose={adding.close} />
         </div>
       ) : (
-        <Button onClick={() => setIsAdding(true)}>Add a tool</Button>
+        <Button onClick={adding.open} {...adding.openerProps}>
+          Add a tool
+        </Button>
       )}
       {listings.length === 0 ? (
         <Empty>You have not listed any tools yet.</Empty>
@@ -50,17 +47,17 @@ export function MyListings() {
 function ListingCard({ tool }: { tool: Listing }) {
   const update = useMutation(api.tools.update);
   const remove = useMutation(api.tools.remove);
-  const [isEditing, setIsEditing] = useState(false);
+  const editing = useDisclosure();
   const { _id: toolId, ...fields } = tool;
 
-  if (isEditing) {
+  if (editing.isOpen) {
     return (
       <Card>
         <ToolForm
           initial={fields}
           submitLabel="Save changes"
           onSave={(input) => update({ toolId, ...input })}
-          onClose={() => setIsEditing(false)}
+          onClose={editing.close}
         />
       </Card>
     );
@@ -74,7 +71,7 @@ function ListingCard({ tool }: { tool: Listing }) {
       </div>
       {tool.description && <p className="text-sm">{tool.description}</p>}
       <div className="flex gap-2">
-        <Button variant="secondary" onClick={() => setIsEditing(true)}>
+        <Button variant="secondary" onClick={editing.open} {...editing.openerProps}>
           Edit
         </Button>
         <ConfirmButton

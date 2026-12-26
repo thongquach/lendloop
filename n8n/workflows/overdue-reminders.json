@@ -230,7 +230,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const keep = (text) => text.replace(/E(?=CONN|NOTFOUND|TIMEDOUT|HOSTUNREACH|AI_AGAIN)|G(?=ETADDRINFO)/gi, \"$&-\");\nconst all = $input.all();\nconst failed = all.filter((item) => item.json.problem);\nconst summary = [];\nif (failed.length) summary.push(`${failed.length} of ${all.length} reminders failed. First: ${failed[0].json.key}: ${failed[0].json.problem}`);\n// Same number as BATCH in convex/notifications.ts.\nif (all.length >= 100) summary.push(\"Batch limit of 100 reached: more loans may be overdue. Run this workflow again\");\nif (summary.length === 0) return [];\nreturn [{ json: { summary: keep(summary.join(\". \")) } }];"
+        "jsCode": "const keep = (text) => text.replace(/E(?=CONN|NOTFOUND|TIMEDOUT|HOSTUNREACH|AI_AGAIN)|G(?=ETADDRINFO)/gi, \"$&-\");\nconst all = $input.all();\nconst failed = all.filter((item) => item.json.problem);\nconst summary = [];\n// Same number as BATCH in convex/notifications.ts. First, because long reports are cut at the end.\nif (all.length >= 100) summary.push(\"Batch limit of 100 reached: more loans may be overdue. Run this workflow again\");\nif (failed.length) summary.push(`${failed.length} of ${all.length} reminders failed. First: ${failed[0].json.key}: ${failed[0].json.problem}`);\nif (summary.length === 0) return [];\nreturn [{ json: { summary: keep(summary.join(\". \")) } }];"
       },
       "id": "a1b2c3d4-0000-4000-8000-000000000029",
       "name": "Collect failures",

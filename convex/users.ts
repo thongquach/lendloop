@@ -45,6 +45,7 @@ export const listForAdmin = query({
     return users.map((u) => ({
       _id: u._id,
       name: u.name,
+      email: u.email,
       role: u.role,
       isTrustedLender: u.isTrustedLender,
     }));

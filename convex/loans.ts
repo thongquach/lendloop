@@ -24,9 +24,10 @@ async function assertFree(ctx: QueryCtx, toolId: Id<"tools">, wanted: Period) {
     .query("loans")
     .withIndex("by_tool_status", (q) => q.eq("toolId", toolId).eq("status", "approved"))
     .collect();
-  if (approved.some((loan) => conflicts(loan, wanted, today))) {
-    fail("This tool is already booked for those dates.");
-  }
+  const conflict = approved.find((loan) => conflicts(loan, wanted, today));
+  if (!conflict) return;
+  if (conflict.endDate < today) fail("This tool is overdue and has not been returned yet.");
+  fail("This tool is already booked for those dates.");
 }
 
 async function getLoan(ctx: QueryCtx, loanId: Id<"loans">): Promise<Doc<"loans">> {

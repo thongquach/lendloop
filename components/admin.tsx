@@ -120,19 +120,19 @@ function Users() {
 
 function UserCard({ user }: { user: User }) {
   const setTrusted = useMutation(api.users.setTrustedLender);
-  const { pending, error, run } = useAction();
+  const { error, run } = useAction();
   return (
     <Card>
       <div className="flex flex-wrap items-center gap-2">
         <h3 className="font-medium">{user.name}</h3>
         {user.role === "admin" && <Badge>Admin</Badge>}
       </div>
+      {user.email && <Muted>{user.email}</Muted>}
       <label className="flex min-h-10 cursor-pointer items-center gap-2 text-sm">
         <input
           type="checkbox"
           className="size-5 accent-emerald-700"
           checked={user.isTrustedLender}
-          disabled={pending}
           onChange={(e) =>
             run(() => setTrusted({ userId: user._id, isTrustedLender: e.target.checked }))
           }

@@ -140,7 +140,7 @@ describe("loans", () => {
     await olga.mutation(api.loans.approve, { loanId });
     vi.setSystemTime(new Date("2026-06-20T12:00:00Z"));
     const later = { startDate: "2026-06-25", endDate: "2026-06-26" };
-    await expect(mia.mutation(api.loans.request, { toolId, ...later })).rejects.toThrow("booked");
+    await expect(mia.mutation(api.loans.request, { toolId, ...later })).rejects.toThrow("overdue");
     const [tool] = await mia.query(api.tools.list, { today: "2026-06-20" });
     expect(tool.isAvailable).toBe(false);
   });

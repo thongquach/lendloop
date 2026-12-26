@@ -39,3 +39,18 @@ export function useNow(): number {
   }, []);
   return now;
 }
+
+/** For a form that replaces its opening button: `autoFocus` returns focus to the button on close. */
+export function useDisclosure() {
+  const [isOpen, setIsOpen] = useState(false);
+  const [wasOpened, setWasOpened] = useState(false);
+  return {
+    isOpen,
+    open: () => {
+      setIsOpen(true);
+      setWasOpened(true);
+    },
+    close: () => setIsOpen(false),
+    openerProps: { autoFocus: wasOpened },
+  };
+}
