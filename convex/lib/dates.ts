@@ -18,11 +18,15 @@ export function assertDay(value: string): void {
   }
 }
 
+/** One day of slack: "today" west of UTC can still be yesterday in UTC. */
+export function isPast(day: string, now: number): boolean {
+  return day < toDay(now - DAY_MS);
+}
+
 export function assertLoanDates(startDate: string, endDate: string, now: number): void {
   assertDay(startDate);
   assertDay(endDate);
-  // One day of slack: "today" west of UTC can still be yesterday in UTC.
-  if (startDate < toDay(now - DAY_MS)) fail("The start date is in the past.");
+  if (isPast(startDate, now)) fail("The start date is in the past.");
   if (endDate < startDate) fail("The end date must be on or after the start date.");
   if (daysBetween(startDate, endDate) >= MAX_LOAN_DAYS) {
     fail(`A loan can last at most ${MAX_LOAN_DAYS} days.`);

@@ -1,0 +1,424 @@
+{
+  "id": "lendloopOverdue1",
+  "name": "LendLoop: overdue reminders",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 9,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      },
+      "id": "a1b2c3d4-0000-4000-8000-000000000016",
+      "name": "Every day at 09:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [0, 0]
+    },
+    {
+      "parameters": {},
+      "id": "a1b2c3d4-0000-4000-8000-000000000017",
+      "name": "Run by hand",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [0, 180]
+    },
+    {
+      "parameters": {
+        "jsCode": "const body = JSON.stringify({ runId: String($execution.id) });\nconst timestamp = String(Math.floor(Date.now() / 1000));\nconst message = `${timestamp}.POST./n8n/overdue-loans/claim.${body}`;\nreturn [{ json: { body, timestamp, message } }];"
+      },
+      "id": "a1b2c3d4-0000-4000-8000-000000000018",
+      "name": "Build claim",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [220, 0]
+    },
+    {
+      "parameters": {
+        "action": "hmac",
+        "type": "SHA256",
+        "value": "={{ $json.message }}",
+        "dataPropertyName": "signature",
+        "encoding": "hex"
+      },
+      "id": "a1b2c3d4-0000-4000-8000-000000000019",
+      "name": "Sign claim",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 2,
+      "position": [440, 0],
+      "credentials": {
+        "crypto": {
+          "id": "lendloopN2cHmac1",
+          "name": "LendLoop n8n to Convex HMAC"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "__CONVEX_SITE_URL__/n8n/overdue-loans/claim",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-lendloop-timestamp",
+              "value": "={{ $json.timestamp }}"
+            },
+            {
+              "name": "x-lendloop-signature",
+              "value": "={{ $json.signature }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.body }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "id": "a1b2c3d4-0000-4000-8000-000000000020",
+      "name": "Claim overdue loans",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [660, 0],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "jsCode": "const { reminders } = $input.first().json;\nif (!Array.isArray(reminders)) throw new Error(\"Unexpected claim response\");\nreturn reminders.map((json) => ({ json }));"
+      },
+      "id": "a1b2c3d4-0000-4000-8000-000000000021",
+      "name": "One item per reminder",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [880, 0]
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "a1b2c3d4-0000-4000-8000-000000000022",
+      "name": "Loop over reminders",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [1100, 0]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const { key, toolName, endDate, daysOverdue, recipient } = $json;\nconst tool = String(toolName).replace(/\\s+/g, \" \");\nconst days = `${daysOverdue} ${daysOverdue === 1 ? \"day\" : \"days\"}`;\nreturn { json: {\n  key,\n  to: recipient.email,\n  subject: `Overdue: please return the ${tool}`,\n  text: `Hi ${recipient.firstName},\\n\\nThe ${tool} was due back on ${endDate} and is now ${days} overdue.\\nPlease return it to its owner. If you already did, ask the owner to mark it as returned.\\n\\nLendLoop`,\n} };"
+      },
+      "id": "a1b2c3d4-0000-4000-8000-000000000023",
+      "name": "Write reminder",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1320, 180]
+    },
+    {
+      "parameters": {
+        "fromEmail": "__MAIL_FROM__",
+        "toEmail": "={{ $json.to }}",
+        "subject": "={{ $json.subject }}",
+        "emailFormat": "text",
+        "text": "={{ $json.text }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "a1b2c3d4-0000-4000-8000-000000000024",
+      "name": "Send reminder",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [1540, 180],
+      "credentials": {
+        "smtp": {
+          "id": "lendloopSmtp0001",
+          "name": "LendLoop SMTP"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const clean = (text) => String(text).replace(/[^\\s<>\"']+@[^\\s<>\"',;:]+/g, \"[email]\").slice(0, 400);\nconst { key } = $('Write reminder').item.json;\nconst sent = !$json.error;\nconst error = sent ? undefined : clean($json.error.message ?? $json.error);\n\nconst body = JSON.stringify({ key, status: sent ? \"sent\" : \"failed\", error });\nconst timestamp = String(Math.floor(Date.now() / 1000));\nconst message = `${timestamp}.POST./n8n/notifications/result.${body}`;\nreturn { json: { key, sent, error, body, timestamp, message } };"
+      },
+      "id": "a1b2c3d4-0000-4000-8000-000000000025",
+      "name": "Build result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1760, 180]
+    },
+    {
+      "parameters": {
+        "action": "hmac",
+        "type": "SHA256",
+        "value": "={{ $json.message }}",
+        "dataPropertyName": "signature",
+        "encoding": "hex"
+      },
+      "id": "a1b2c3d4-0000-4000-8000-000000000026",
+      "name": "Sign result",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 2,
+      "position": [1980, 180],
+      "credentials": {
+        "crypto": {
+          "id": "lendloopN2cHmac1",
+          "name": "LendLoop n8n to Convex HMAC"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "__CONVEX_SITE_URL__/n8n/notifications/result",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-lendloop-timestamp",
+              "value": "={{ $json.timestamp }}"
+            },
+            {
+              "name": "x-lendloop-signature",
+              "value": "={{ $json.signature }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.body }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "id": "a1b2c3d4-0000-4000-8000-000000000027",
+      "name": "Report result to Convex",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [2200, 180],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const clean = (text) => String(text).replace(/[^\\s<>\"']+@[^\\s<>\"',;:]+/g, \"[email]\").slice(0, 400);\nconst { key, sent, error } = $('Build result').item.json;\nconst problems = [];\nif (!sent) problems.push(`email not delivered: ${error}`);\nif ($json.error) problems.push(`result not recorded: ${clean($json.error.message ?? $json.error)}`);\nreturn { json: { key, problem: problems.join(\", \") } };"
+      },
+      "id": "a1b2c3d4-0000-4000-8000-000000000028",
+      "name": "Note outcome",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [2420, 180]
+    },
+    {
+      "parameters": {
+        "jsCode": "const keep = (text) => text.replace(/E(?=CONN|NOTFOUND|TIMEDOUT|HOSTUNREACH|AI_AGAIN)|G(?=ETADDRINFO)/gi, \"$&-\");\nconst all = $input.all();\nconst failed = all.filter((item) => item.json.problem);\nconst summary = [];\nif (failed.length) summary.push(`${failed.length} of ${all.length} reminders failed. First: ${failed[0].json.key}: ${failed[0].json.problem}`);\n// Same number as BATCH in convex/notifications.ts.\nif (all.length >= 100) summary.push(\"Batch limit of 100 reached: more loans may be overdue. Run this workflow again\");\nif (summary.length === 0) return [];\nreturn [{ json: { summary: keep(summary.join(\". \")) } }];"
+      },
+      "id": "a1b2c3d4-0000-4000-8000-000000000029",
+      "name": "Collect failures",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1320, -180]
+    },
+    {
+      "parameters": {
+        "errorMessage": "={{ $json.summary }}"
+      },
+      "id": "a1b2c3d4-0000-4000-8000-000000000030",
+      "name": "Fail the execution",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [1540, -180]
+    }
+  ],
+  "connections": {
+    "Every day at 09:00": {
+      "main": [
+        [
+          {
+            "node": "Build claim",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run by hand": {
+      "main": [
+        [
+          {
+            "node": "Build claim",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build claim": {
+      "main": [
+        [
+          {
+            "node": "Sign claim",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sign claim": {
+      "main": [
+        [
+          {
+            "node": "Claim overdue loans",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claim overdue loans": {
+      "main": [
+        [
+          {
+            "node": "One item per reminder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "One item per reminder": {
+      "main": [
+        [
+          {
+            "node": "Loop over reminders",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop over reminders": {
+      "main": [
+        [
+          {
+            "node": "Collect failures",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Write reminder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write reminder": {
+      "main": [
+        [
+          {
+            "node": "Send reminder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send reminder": {
+      "main": [
+        [
+          {
+            "node": "Build result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build result": {
+      "main": [
+        [
+          {
+            "node": "Sign result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sign result": {
+      "main": [
+        [
+          {
+            "node": "Report result to Convex",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Report result to Convex": {
+      "main": [
+        [
+          {
+            "node": "Note outcome",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Note outcome": {
+      "main": [
+        [
+          {
+            "node": "Loop over reminders",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Collect failures": {
+      "main": [
+        [
+          {
+            "node": "Fail the execution",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "all",
+    "saveManualExecutions": false,
+    "saveExecutionProgress": false,
+    "errorWorkflow": "lendloopErrors01"
+  }
+}

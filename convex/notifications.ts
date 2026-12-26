@@ -16,6 +16,7 @@ const MAX_ATTEMPTS = 5;
 const BASE_DELAY_MS = 15_000;
 const TIMEOUT_MS = 10_000;
 const CLAIM_MS = 15 * 60_000;
+// The reminder workflow fails visibly when it receives a full batch, so keep its limit equal.
 const BATCH = 100;
 export const REMINDER_WORKFLOW = "LendLoop: overdue reminders";
 
@@ -254,7 +255,7 @@ export const automationHealth = query({
   args: {},
   handler: async (ctx) => {
     await requireAdmin(ctx);
-    const [heartbeat, failures, undelivered] = await Promise.all([
+    const [heartbeat, failures, failed, stuck] = await Promise.all([
       ctx.db
         .query("workflowHeartbeats")
         .withIndex("by_name", (q) => q.eq("workflowName", REMINDER_WORKFLOW))
@@ -264,6 +265,13 @@ export const automationHealth = query({
         .query("notifications")
         .withIndex("by_status", (q) => q.eq("status", "failed"))
         .order("desc")
+        .take(20),
+      // n8n took these but never reported back. Not resent, because the email may have gone out.
+      ctx.db
+        .query("notifications")
+        .withIndex("by_status", (q) => q.eq("status", "accepted"))
+        .order("desc")
+        .filter((q) => q.lt(q.field("updatedAt"), Date.now() - CLAIM_MS))
         .take(20),
     ]);
     return {
@@ -275,10 +283,10 @@ export const automationHealth = query({
         message: f.message,
         at: f._creationTime,
       })),
-      undelivered: undelivered.map((n) => ({
+      undelivered: [...failed, ...stuck].map((n) => ({
         _id: n._id,
         kind: n.kind,
-        error: n.error ?? "Unknown error",
+        error: n.error ?? (n.status === "accepted" ? "No result from n8n" : "Unknown error"),
         attempts: n.attempts,
         at: n.updatedAt,
       })),

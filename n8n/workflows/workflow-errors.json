@@ -1,0 +1,202 @@
+{
+  "id": "lendloopErrors01",
+  "name": "LendLoop: workflow errors",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "a1b2c3d4-0000-4000-8000-000000000031",
+      "name": "On workflow error",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [0, 0]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Trigger failures (for example a bad schedule or webhook) have no execution data.\nconst { execution, trigger, workflow } = $input.first().json;\nconst error = execution?.error ?? trigger?.error ?? {};\nconst clip = (text) => String(text)\n  .replace(/[^\\s<>\"']+@[^\\s<>\"',;:]+/g, \"[email]\")\n  .slice(0, 500);\nconst report = {\n  // Execution ids restart when the n8n database is rebuilt, so the time keeps them unique.\n  executionId: clip(`${execution?.id ?? \"trigger\"}-${Date.now()}`).slice(0, 100),\n  workflowName: clip(workflow?.name ?? \"Unknown workflow\").slice(0, 200),\n  failedNode: clip(execution?.lastNodeExecuted ?? error.node?.name ?? \"Trigger\").slice(0, 200),\n  message: clip(error.message ?? \"Unknown error\"),\n};\n\nconst body = JSON.stringify(report);\nconst timestamp = String(Math.floor(Date.now() / 1000));\nconst message = `${timestamp}.POST./n8n/workflow-failures.${body}`;\nconst subject = `LendLoop workflow failed: ${report.workflowName}`;\nconst text = `Workflow: ${report.workflowName}\\nNode: ${report.failedNode}\\nExecution: ${execution?.id ?? \"none\"}\\nError: ${report.message}`;\nreturn [{ json: { body, timestamp, message, subject, text } }];"
+      },
+      "id": "a1b2c3d4-0000-4000-8000-000000000032",
+      "name": "Summarise failure",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [220, 0]
+    },
+    {
+      "parameters": {
+        "action": "hmac",
+        "type": "SHA256",
+        "value": "={{ $json.message }}",
+        "dataPropertyName": "signature",
+        "encoding": "hex"
+      },
+      "id": "a1b2c3d4-0000-4000-8000-000000000033",
+      "name": "Sign failure",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 2,
+      "position": [440, 0],
+      "credentials": {
+        "crypto": {
+          "id": "lendloopN2cHmac1",
+          "name": "LendLoop n8n to Convex HMAC"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "__CONVEX_SITE_URL__/n8n/workflow-failures",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-lendloop-timestamp",
+              "value": "={{ $json.timestamp }}"
+            },
+            {
+              "name": "x-lendloop-signature",
+              "value": "={{ $json.signature }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.body }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "id": "a1b2c3d4-0000-4000-8000-000000000034",
+      "name": "Record failure in Convex",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [660, 0],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const { subject, text } = $('Summarise failure').first().json;\nreturn [{ json: { subject, text, recorded: !$json.error } }];"
+      },
+      "id": "a1b2c3d4-0000-4000-8000-000000000035",
+      "name": "Operator message",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [880, 0]
+    },
+    {
+      "parameters": {
+        "fromEmail": "__MAIL_FROM__",
+        "toEmail": "__OPERATOR_EMAIL__",
+        "subject": "={{ $json.subject }}",
+        "emailFormat": "text",
+        "text": "={{ $json.text }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "a1b2c3d4-0000-4000-8000-000000000036",
+      "name": "Email operator",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [1100, 0],
+      "credentials": {
+        "smtp": {
+          "id": "lendloopSmtp0001",
+          "name": "LendLoop SMTP"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const { recorded } = $('Operator message').first().json;\nconst problems = [];\nif (!recorded) problems.push(\"failure not recorded in Convex\");\nif ($json.error) problems.push(\"operator not emailed\");\nif (problems.length) throw new Error(problems.join(\", \"));\nreturn [];"
+      },
+      "id": "a1b2c3d4-0000-4000-8000-000000000037",
+      "name": "Check outcome",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1320, 0]
+    }
+  ],
+  "connections": {
+    "On workflow error": {
+      "main": [
+        [
+          {
+            "node": "Summarise failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Summarise failure": {
+      "main": [
+        [
+          {
+            "node": "Sign failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sign failure": {
+      "main": [
+        [
+          {
+            "node": "Record failure in Convex",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Record failure in Convex": {
+      "main": [
+        [
+          {
+            "node": "Operator message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Operator message": {
+      "main": [
+        [
+          {
+            "node": "Email operator",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email operator": {
+      "main": [
+        [
+          {
+            "node": "Check outcome",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "all",
+    "saveManualExecutions": false,
+    "saveExecutionProgress": false
+  }
+}

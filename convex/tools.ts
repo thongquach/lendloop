@@ -3,6 +3,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { fail, firstName, requireUser } from "./lib/auth";
 import { assertDay } from "./lib/dates";
+import { setStatus } from "./loans";
 import { category, condition } from "./schema";
 
 const MAX_LISTINGS = 50;
@@ -30,11 +31,14 @@ async function activeLoans(ctx: QueryCtx, toolId: Id<"tools">) {
     .take(PAGE);
 }
 
-async function unlist(ctx: MutationCtx, tool: Doc<"tools">) {
-  if ((await activeLoans(ctx, tool._id)).length > 0) {
-    fail("This tool has an approved loan. Mark it as returned first.");
-  }
-  await ctx.db.patch(tool._id, { isListed: false });
+/** Pending requests can no longer be approved, so they are declined and the borrowers are told. */
+async function unlist(ctx: MutationCtx, toolId: Id<"tools">) {
+  await ctx.db.patch(toolId, { isListed: false });
+  const pending = await ctx.db
+    .query("loans")
+    .withIndex("by_tool_status", (q) => q.eq("toolId", toolId).eq("status", "pending"))
+    .collect();
+  for (const loan of pending) await setStatus(ctx, loan, "pending", "declined");
 }
 
 /** The only query that works signed out. Returns no ids and nothing about owners. */
@@ -135,16 +139,18 @@ export const update = mutation({
   },
 });
 
-/** Owners remove their own listings; admins can remove any. */
+/** Admins can remove any listing, even one on loan: the loan stays open until it is returned. */
 export const remove = mutation({
   args: { toolId: v.id("tools") },
   handler: async (ctx, { toolId }) => {
     const user = await requireUser(ctx);
     const tool = await getListed(ctx, toolId);
-    if (tool.ownerId !== user._id && user.role !== "admin") {
-      fail("You can only delete your own listings.");
+    const isAdmin = user.role === "admin";
+    if (tool.ownerId !== user._id && !isAdmin) fail("You can only delete your own listings.");
+    if (!isAdmin && (await activeLoans(ctx, toolId)).length > 0) {
+      fail("This tool has an approved loan. Mark it as returned first.");
     }
-    await unlist(ctx, tool);
+    await unlist(ctx, toolId);
     return null;
   },
 });

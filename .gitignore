@@ -42,3 +42,4 @@ next-env.d.ts
 
 # convex local deployment
 /.convex/
+!.env.example

@@ -63,6 +63,26 @@ describe("listings", () => {
     await olga.mutation(api.loans.approve, { loanId });
     await expect(olga.mutation(api.tools.remove, { toolId })).rejects.toThrow("approved loan");
   });
+
+  it("can be removed by an admin while on loan, and the loan can still be returned", async () => {
+    const { t, olga, ben, mia, toolId } = await scenario();
+    await makeAdmin(t, mia.id);
+    const loanId = await ben.mutation(api.loans.request, { toolId, ...dates });
+    await olga.mutation(api.loans.approve, { loanId });
+    await mia.mutation(api.tools.remove, { toolId });
+    expect(await t.query(api.tools.listPublic)).toEqual([]);
+    await olga.mutation(api.loans.markReturned, { loanId });
+    expect((await ben.query(api.loans.listMyRequests))[0].status).toBe("returned");
+  });
+
+  it("decline their pending requests when removed, and tell the borrower", async () => {
+    const { olga, ben, toolId } = await scenario();
+    await ben.mutation(api.loans.request, { toolId, ...dates });
+    await olga.mutation(api.tools.remove, { toolId });
+    const [loan] = await ben.query(api.loans.listMyRequests);
+    expect(loan.status).toBe("declined");
+    expect(loan.activity.map((a) => a.loanStatus)).toContain("declined");
+  });
 });
 
 describe("loans", () => {
@@ -103,6 +123,15 @@ describe("loans", () => {
     const second = await mia.mutation(api.loans.request, { toolId, ...dates });
     await olga.mutation(api.loans.approve, { loanId: first });
     await expect(olga.mutation(api.loans.approve, { loanId: second })).rejects.toThrow("booked");
+  });
+
+  it("can be approved on the last day west of UTC, when UTC is already a day ahead", async () => {
+    const { olga, ben, toolId } = await scenario();
+    vi.setSystemTime(new Date("2026-06-11T01:00:00Z"));
+    const sameDay = { startDate: "2026-06-10", endDate: "2026-06-10" };
+    const loanId = await ben.mutation(api.loans.request, { toolId, ...sameDay });
+    await olga.mutation(api.loans.approve, { loanId });
+    expect((await ben.query(api.loans.listMyRequests))[0].status).toBe("approved");
   });
 
   it("stay blocked while an earlier loan is overdue", async () => {

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../convex/_generated/api";
 import { signedHeaders, verifySignature } from "../convex/lib/signing";
-import { drill, setup, signIn, type TestApp } from "./helpers";
+import { drill, makeAdmin, setup, signIn, type TestApp } from "./helpers";
 
 const OUT = "convex-to-n8n";
 const IN = "n8n-to-convex";
@@ -109,6 +109,22 @@ describe("status notifications", () => {
       status: "failed",
       error: "n8n answered 503",
     });
+  });
+
+  it("show admins the messages n8n accepted but never reported on", async () => {
+    const t = setup();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response()),
+    );
+    const { olga } = await requested(t);
+    await settle(t);
+    await makeAdmin(t, olga.id);
+    const undelivered = async () =>
+      (await olga.query(api.notifications.automationHealth)).undelivered;
+    expect(await undelivered()).toEqual([]);
+    vi.setSystemTime(Date.now() + 16 * 60_000);
+    expect(await undelivered()).toMatchObject([{ error: "No result from n8n" }]);
   });
 
   it("keep n8n's result if it arrives before the HTTP response", async () => {

@@ -2,7 +2,7 @@ import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { fail, firstName, requireAdmin, requireUser } from "./lib/auth";
-import { assertLoanDates, toDay } from "./lib/dates";
+import { assertLoanDates, isPast, toDay } from "./lib/dates";
 import { queueStatusNotification } from "./notifications";
 
 const PAGE = 200;
@@ -40,7 +40,7 @@ async function getOwnersLoan(ctx: MutationCtx, loanId: Id<"loans">): Promise<Doc
   return loan;
 }
 
-async function setStatus(
+export async function setStatus(
   ctx: MutationCtx,
   loan: Doc<"loans">,
   from: Doc<"loans">["status"],
@@ -117,7 +117,7 @@ export const approve = mutation({
     const loan = await getOwnersLoan(ctx, loanId);
     const tool = await ctx.db.get(loan.toolId);
     if (!tool?.isListed) fail("This tool is no longer listed.");
-    if (loan.endDate < toDay(Date.now())) fail("These dates have already passed.");
+    if (isPast(loan.endDate, Date.now())) fail("These dates have already passed.");
     await assertFree(ctx, loan.toolId, loan);
     await setStatus(ctx, loan, "pending", "approved");
     return null;

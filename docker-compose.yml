@@ -1,0 +1,63 @@
+# Local automation stack: n8n plus Mailpit, a catch-all SMTP inbox at http://127.0.0.1:8025.
+# Start with: docker compose --env-file n8n/.env up -d
+
+x-n8n: &n8n
+  image: n8nio/n8n:2.50.20
+  volumes:
+    - n8n_data:/home/node/.n8n
+    - ./scripts:/lendloop/scripts:ro
+    - ./n8n:/lendloop/n8n:ro
+  extra_hosts:
+    - host.docker.internal:host-gateway
+
+x-n8n-env: &n8n-env
+  N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:?set N8N_ENCRYPTION_KEY in your env file}
+  N8N_DIAGNOSTICS_ENABLED: "false"
+  N8N_VERSION_NOTIFICATIONS_ENABLED: "false"
+  N8N_TEMPLATES_ENABLED: "false"
+
+services:
+  n8n-setup:
+    <<: *n8n
+    entrypoint: ["node", "/lendloop/scripts/n8n-setup.mjs"]
+    environment:
+      <<: *n8n-env
+      CONVEX_TO_N8N_SECRET: ${CONVEX_TO_N8N_SECRET:?set CONVEX_TO_N8N_SECRET in your env file}
+      N8N_TO_CONVEX_SECRET: ${N8N_TO_CONVEX_SECRET:?set N8N_TO_CONVEX_SECRET in your env file}
+      CONVEX_SITE_URL_FOR_N8N: ${CONVEX_SITE_URL_FOR_N8N:-http://host.docker.internal:3211}
+      MAIL_FROM: ${MAIL_FROM:-lendloop@example.com}
+      OPERATOR_EMAIL: ${OPERATOR_EMAIL:-operator@example.com}
+      SMTP_HOST: ${SMTP_HOST:-mailpit}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      SMTP_SECURE: ${SMTP_SECURE:-false}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+
+  n8n:
+    <<: *n8n
+    restart: unless-stopped
+    depends_on:
+      n8n-setup:
+        condition: service_completed_successfully
+      mailpit:
+        condition: service_started
+    ports:
+      - 127.0.0.1:5678:5678
+    environment:
+      <<: *n8n-env
+      # The 09:00 reminder run uses this timezone. Loan days in Convex are UTC.
+      GENERIC_TIMEZONE: ${GENERIC_TIMEZONE:-UTC}
+      N8N_PERSONALIZATION_ENABLED: "false"
+      N8N_PAYLOAD_SIZE_MAX: "1"
+      # Failed executions hold names and email addresses, so they are kept for a week only.
+      EXECUTIONS_DATA_PRUNE: "true"
+      EXECUTIONS_DATA_MAX_AGE: "168"
+
+  mailpit:
+    image: axllent/mailpit:v1.35.1
+    restart: unless-stopped
+    ports:
+      - 127.0.0.1:8025:8025
+
+volumes:
+  n8n_data:
