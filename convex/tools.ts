@@ -2,7 +2,7 @@ import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { fail, firstName, requireUser } from "./lib/auth";
-import { assertDay } from "./lib/dates";
+import { assertDay, toDay } from "./lib/dates";
 import { setStatus } from "./loans";
 import { category, condition } from "./schema";
 
@@ -31,6 +31,11 @@ async function activeLoans(ctx: QueryCtx, toolId: Id<"tools">) {
     .take(PAGE);
 }
 
+/** Overdue loans count too: they stay approved until the owner marks them returned. */
+function isOnLoan(approvedLoans: Doc<"loans">[], today: string) {
+  return approvedLoans.some((l) => l.startDate <= today);
+}
+
 /** Pending requests can no longer be approved, so they are declined and the borrowers are told. */
 async function unlist(ctx: MutationCtx, toolId: Id<"tools">) {
   await ctx.db.patch(toolId, { isListed: false });
@@ -41,7 +46,10 @@ async function unlist(ctx: MutationCtx, toolId: Id<"tools">) {
   for (const loan of pending) await setStatus(ctx, loan, "pending", "declined");
 }
 
-/** The only query that works signed out. Returns no ids and nothing about owners. */
+/**
+ * The only query that works signed out. Returns no ids and nothing about owners.
+ * Leaves out tools that are on loan today, by UTC date.
+ */
 export const listPublic = query({
   args: {},
   handler: async (ctx) => {
@@ -49,8 +57,13 @@ export const listPublic = query({
       .query("tools")
       .withIndex("by_listed", (q) => q.eq("isListed", true))
       .order("desc")
-      .take(60);
-    return tools.map((t) => ({ name: t.name, category: t.category }));
+      .take(PAGE);
+    const today = toDay(Date.now());
+    const loans = await Promise.all(tools.map((t) => activeLoans(ctx, t._id)));
+    return tools
+      .filter((_, i) => !isOnLoan(loans[i], today))
+      .slice(0, 60)
+      .map((t) => ({ name: t.name, category: t.category }));
   },
 });
 
@@ -76,7 +89,6 @@ export const list = query({
           ctx.db.get(tool.ownerId),
           activeLoans(ctx, tool._id),
         ]);
-        const current = loans.find((l) => l.startDate <= args.today);
         return {
           _id: tool._id,
           name: tool.name,
@@ -86,7 +98,7 @@ export const list = query({
           ownerName: firstName(owner?.name ?? ""),
           ownerIsTrusted: owner?.isTrustedLender ?? false,
           isMine: tool.ownerId === user._id,
-          isAvailable: !current,
+          isAvailable: !isOnLoan(loans, args.today),
           bookedPeriods: loans
             .map((l) => ({ startDate: l.startDate, endDate: l.endDate }))
             .sort((a, b) => a.startDate.localeCompare(b.startDate)),

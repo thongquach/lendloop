@@ -50,7 +50,8 @@ async function PublicTools() {
     console.error("Could not load the public tool list", error);
     return <Empty>The tool list is unavailable right now. Please try again in a moment.</Empty>;
   }
-  if (tools.length === 0) return <Empty>No tools listed yet. Sign in to add the first one.</Empty>;
+  if (tools.length === 0)
+    return <Empty>No tools are available right now. Sign in to list one.</Empty>;
   return (
     <CardList>
       {tools.map((tool, index) => (

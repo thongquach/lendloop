@@ -16,6 +16,8 @@ const MAX_ATTEMPTS = 5;
 const BASE_DELAY_MS = 15_000;
 const TIMEOUT_MS = 10_000;
 const CLAIM_MS = 15 * 60_000;
+// Longer than the longest wait between two tries (16 minutes).
+const INTERRUPTED_MS = 30 * 60_000;
 // The reminder workflow fails visibly when it receives a full batch, so keep its limit equal.
 const BATCH = 100;
 export const REMINDER_WORKFLOW = "LendLoop: overdue reminders";
@@ -255,7 +257,7 @@ export const automationHealth = query({
   args: {},
   handler: async (ctx) => {
     await requireAdmin(ctx);
-    const [heartbeat, failures, failed, stuck] = await Promise.all([
+    const [heartbeat, failures, failed, unreported, interrupted] = await Promise.all([
       ctx.db
         .query("workflowHeartbeats")
         .withIndex("by_name", (q) => q.eq("workflowName", REMINDER_WORKFLOW))
@@ -273,6 +275,13 @@ export const automationHealth = query({
         .order("desc")
         .filter((q) => q.lt(q.field("updatedAt"), Date.now() - CLAIM_MS))
         .take(20),
+      // Convex does not rerun an action that was cut off, so no further try is coming.
+      ctx.db
+        .query("notifications")
+        .withIndex("by_status", (q) => q.eq("status", "queued"))
+        .order("desc")
+        .filter((q) => q.lt(q.field("updatedAt"), Date.now() - INTERRUPTED_MS))
+        .take(20),
     ]);
     return {
       remindersLastRanAt: heartbeat?.lastRunAt ?? null,
@@ -283,10 +292,16 @@ export const automationHealth = query({
         message: f.message,
         at: f._creationTime,
       })),
-      undelivered: [...failed, ...stuck].map((n) => ({
+      undelivered: [...failed, ...unreported, ...interrupted].map((n) => ({
         _id: n._id,
         kind: n.kind,
-        error: n.error ?? (n.status === "accepted" ? "No result from n8n" : "Unknown error"),
+        error:
+          n.error ??
+          (n.status === "failed"
+            ? "Unknown error"
+            : n.status === "queued"
+              ? "Sending was interrupted"
+              : "No result from n8n"),
         attempts: n.attempts,
         at: n.updatedAt,
       })),

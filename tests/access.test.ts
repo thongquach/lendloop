@@ -30,6 +30,19 @@ describe("signed-out visitors", () => {
     ]);
   });
 
+  it("do not see a tool while it is on loan or overdue", async () => {
+    const { t, olga, ben, toolId } = await scenario();
+    const loanId = await ben.mutation(api.loans.request, { toolId, ...dates });
+    await olga.mutation(api.loans.approve, { loanId });
+    expect(await t.query(api.tools.listPublic)).toHaveLength(1);
+    vi.setSystemTime(new Date("2026-06-11T12:00:00Z"));
+    expect(await t.query(api.tools.listPublic)).toEqual([]);
+    vi.setSystemTime(new Date("2026-06-20T12:00:00Z"));
+    expect(await t.query(api.tools.listPublic)).toEqual([]);
+    await olga.mutation(api.loans.markReturned, { loanId });
+    expect(await t.query(api.tools.listPublic)).toHaveLength(1);
+  });
+
   it("cannot use anything else", async () => {
     const { t, toolId } = await scenario();
     await expect(t.query(api.tools.list, { today })).rejects.toThrow("sign in");

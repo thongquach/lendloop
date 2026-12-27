@@ -5,7 +5,7 @@ emails for requests and overdue loans.
 
 Next.js 16 (App Router), Clerk, Convex, n8n and TypeScript.
 
-- **Visitors** see which tools exist: name and category only.
+- **Visitors** see which tools are available: name and category only.
 - **Members** list tools, request them for a date range, approve or decline requests, and mark
   loans returned. Each loan shows its recent automation activity, such as "Reminder sent 2 days ago".
 - **Admins** can also remove any listing, see all loans, mark Trusted Lenders, and see whether the
@@ -88,9 +88,11 @@ Otherwise you get a cloud deployment, which cannot reach n8n on your machine.
 npx convex init
 npx convex env set CLERK_JWT_ISSUER_DOMAIN https://your-app.clerk.accounts.dev
 npx convex env set N8N_WEBHOOK_URL http://127.0.0.1:5678/webhook/lendloop/loan-status
-npx convex env set CONVEX_TO_N8N_SECRET   # paste the value from n8n/.env
-npx convex env set N8N_TO_CONVEX_SECRET   # paste the value from n8n/.env
+npx convex env set CONVEX_TO_N8N_SECRET
+npx convex env set N8N_TO_CONVEX_SECRET
 ```
+
+The last two ask for a value: paste the matching secret from `n8n/.env`.
 
 **4. Run,** each in its own terminal:
 
@@ -169,7 +171,8 @@ pnpm lint
 
 ### Data minimization
 
-- The public query returns names and categories: no ids, owners or descriptions.
+- The public query returns the names and categories of available tools: no ids, owners or
+  descriptions.
 - Members see each other's first name only, never an email address. Admins see both.
 - n8n receives the recipient's first name and email, the tool and the dates. It is not told who the
   other person is.
@@ -185,7 +188,7 @@ pnpm lint
 - **Reminders are claimed.** A retry of the same run gets the same reminders, a parallel run gets
   none, and a crashed run's claim expires after 15 minutes.
 - **Silence is visible.** Admins see when the reminder workflow last ran, with a warning after 26
-  hours, and any message n8n accepted but never reported on.
+  hours, any message n8n accepted but never reported on, and any whose sending was cut off.
 
 ### Known limits
 
@@ -195,7 +198,7 @@ pnpm lint
   operator knows to run it again.
 - Loan days are calendar days compared in UTC, so a loan can count as overdue a few hours early or
   late depending on where you live.
-- Lists show the newest 200 items, and the public page the newest 60. There is no pagination.
+- Lists show the newest 200 items, and the public page up to 60 available ones of those. There is no pagination.
 
 ## What I would change for production
 

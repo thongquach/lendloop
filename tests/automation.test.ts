@@ -127,6 +127,17 @@ describe("status notifications", () => {
     expect(await undelivered()).toMatchObject([{ error: "No result from n8n" }]);
   });
 
+  it("show admins a message whose sending was cut off", async () => {
+    const t = setup();
+    // The scheduled delivery never gets to run, as when the backend stops.
+    const { olga } = await requested(t);
+    await makeAdmin(t, olga.id);
+    vi.setSystemTime(Date.now() + 31 * 60_000);
+    expect((await olga.query(api.notifications.automationHealth)).undelivered).toMatchObject([
+      { error: "Sending was interrupted" },
+    ]);
+  });
+
   it("keep n8n's result if it arrives before the HTTP response", async () => {
     const t = setup();
     vi.stubGlobal(
