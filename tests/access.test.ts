@@ -40,6 +40,20 @@ describe("signed-out visitors", () => {
   });
 });
 
+describe("signing in", () => {
+  // Clerk's session token has no name or email until they are added as claims (README, step 2).
+  it("is refused when the token has no email, and creates no profile", async () => {
+    const t = setup();
+    const noEmail = t.withIdentity({
+      subject: "noa",
+      issuer: "https://clerk.test",
+      email: undefined,
+    });
+    await expect(noEmail.mutation(api.users.ensure)).rejects.toThrow("no email address");
+    expect(await noEmail.query(api.users.me)).toBeNull();
+  });
+});
+
 describe("listings", () => {
   it("can be changed only by their owner", async () => {
     const { olga, ben, toolId } = await scenario();
@@ -193,6 +207,7 @@ describe("admin", () => {
       subject: "eve",
       issuer: "https://clerk.test",
       name: "Eve",
+      email: "eve@example.com",
       role: "admin",
     });
     await eve.mutation(api.users.ensure);

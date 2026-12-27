@@ -21,7 +21,10 @@ export const ensure = mutation({
   args: {},
   handler: async (ctx) => {
     const identity = (await ctx.auth.getUserIdentity()) ?? fail("Please sign in first.");
-    const profile = { name: identity.name?.trim() || "Neighbor", email: identity.email };
+    const email =
+      identity.email ||
+      fail("Your sign-in has no email address, so loan updates could not reach you.");
+    const profile = { name: identity.name?.trim() || "Neighbor", email };
     const existing = await getCurrentUser(ctx);
     if (!existing) {
       await ctx.db.insert("users", {

@@ -65,6 +65,18 @@ cp n8n/.env.example n8n/.env
 **2. Clerk.** Create an application, put its two keys in `.env.local`, then activate the
 [Convex integration](https://dashboard.clerk.com/apps/setup/convex) and copy the Frontend API URL.
 
+Clerk leaves the name and email out of its session token, and LendLoop needs them to send emails.
+Open [Sessions](https://dashboard.clerk.com/~/sessions). Under "Customize session token", keep the
+`aud` line that the integration added, add the other two, and save:
+
+```json
+{
+  "aud": "convex",
+  "name": "{{user.full_name}}",
+  "email": "{{user.primary_email_address}}"
+}
+```
+
 **3. Convex.** Generate the two shared secrets with `openssl rand -hex 32` and put them in `n8n/.env`,
 together with a third value for `N8N_ENCRYPTION_KEY`. Then give Convex its settings.
 
@@ -125,6 +137,8 @@ Optional n8n settings (SMTP, sender, operator, timezone) are listed in `n8n/.env
 
 - **"The server could not confirm your sign-in."** The Clerk Convex integration is not activated, or
   `CLERK_JWT_ISSUER_DOMAIN` is wrong.
+- **"Your sign-in has no email address."** The session token claims from step 2 are missing. After
+  saving them, sign out and in again.
 - **A notice stays "queued" or fails.** Check that n8n is running and that both secrets match.
   Admins see the reason under Automation health.
 - **n8n cannot reach Convex on Linux.** A host firewall may be blocking containers from port 3211:
